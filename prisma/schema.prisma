@@ -311,6 +311,14 @@ model HoPayrollConfig {
   member              Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
 }
 
+model CommissionSettings {
+  id                  Int      @id @default(1)
+  lowRate             Decimal  @default(7.00) @db.Decimal(5, 2)
+  highRate            Decimal  @default(10.00) @db.Decimal(5, 2)
+  commissionThreshold Decimal  @default(500000.00) @db.Decimal(12, 2)
+  updatedAt           DateTime @updatedAt
+}
+
 /// Legacy single-field salary store — kept for backward compat.
 /// Always kept in sync with HoPayrollConfig.basicSalary.
 model ManagementBaseSalary {

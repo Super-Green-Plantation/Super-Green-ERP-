@@ -80,6 +80,8 @@ type PreviewRow = {
 
   orcEarned: number;
   personalCommission: number;
+  personalCommissionRate: number;
+  commissionThreshold: number;
   personalIncentive: number;
   mgmtExcessCommission: number;
   mgmtFaTarget: number;
@@ -264,7 +266,7 @@ function ManagementFaPanel({ row }: { row: PreviewRow }) {
         <p className="text-sm font-bold text-primary">{row.personalCommission > 0 ? fmt(row.personalCommission) : "—"}</p>
         {hasAchieved && (
           <p className="text-[10px] text-muted-foreground">
-            {vol >= 500_000 ? "10%" : "7%"} of {fmt(vol)}
+            {(row.personalCommissionRate * 100).toFixed(2)}% of {fmt(vol)}
           </p>
         )}
       </div>
@@ -274,7 +276,7 @@ function ManagementFaPanel({ row }: { row: PreviewRow }) {
         <div className="flex flex-col gap-1.5">
           <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Flat Incentive</p>
           <p className="text-sm font-bold text-emerald-600">{fmt(row.personalIncentive)}</p>
-          <p className="text-[10px] text-muted-foreground">≥ 500K threshold</p>
+          <p className="text-[10px] text-muted-foreground">≥ {fmt(row.commissionThreshold)} threshold</p>
         </div>
       )}
     </div>
@@ -651,7 +653,7 @@ export default function HoPayrollClient({
                             : <span className="text-muted-foreground/30">N/A</span>}
                         </td>
 
-                        {/* Personal Incentive — management staff only (15K at 500K+) */}
+                        {/* Personal Incentive — management staff only */}
                         <td className="px-3 py-4 text-right text-xs font-bold">
                           {row.isManagementStaff ? (
                             row.personalIncentive > 0 ? (
@@ -666,7 +668,7 @@ export default function HoPayrollClient({
                                 <span className="text-muted-foreground/40">—</span>
                                 {row.volumeAchieved > 0 && (
                                   <span className="text-[9px] text-muted-foreground/50 uppercase">
-                                    {(row.volumeAchieved / 1000).toFixed(0)}K / 500K
+                                    {fmt(row.volumeAchieved)} / {fmt(row.commissionThreshold)}
                                   </span>
                                 )}
                               </div>
@@ -686,7 +688,7 @@ export default function HoPayrollClient({
                                   <>
                                     <span className="text-primary">{fmtSmall(row.personalCommission)}</span>
                                     <span className="text-[9px] font-bold text-muted-foreground/60 uppercase">
-                                      {row.volumeAchieved >= 500000 ? "10%" : "7%"} of {(row.volumeAchieved / 1000).toFixed(0)}K
+                                      {(row.personalCommissionRate * 100).toFixed(2)}% of {(row.volumeAchieved / 1000).toFixed(0)}K
                                     </span>
                                   </>
                                 )}

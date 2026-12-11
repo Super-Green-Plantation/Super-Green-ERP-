@@ -435,7 +435,7 @@ export default function SalaryConfigPage() {
                    
 
                     <div className="rounded-xl border border-primary/20 bg-primary/10 p-3 text-[10px] font-bold uppercase tracking-wide text-primary">
-                      Alert: These rates apply to <span className="text-foreground underline underline-offset-4">Permanent</span> staff. Probation tiers are locked at 7% / 10%.
+                      Alert: These rates apply to <span className="text-foreground underline underline-offset-4">Permanent</span> staff. Probation and management rates are configured in Settings.
                     </div>
 
                     <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">

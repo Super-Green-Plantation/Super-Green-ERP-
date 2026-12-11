@@ -28,8 +28,8 @@ const UPLINE_MP_FIELDS = ["fmId", "bmId", "rmId", "zmId"] as const;
 
 const RENEWAL_VOLUME_FACTOR = 0.25;
 const CHAIRMAN_RATE = 0.002;
-const PROBATION_COMM_RATE_HIGH = 0.10;
-const PROBATION_COMM_RATE_LOW = 0.07;
+const DEFAULT_COMM_RATE_HIGH = 10;
+const DEFAULT_COMM_RATE_LOW = 7;
 const DEFAULT_COMM_THRESHOLD = 500_000;
 const DEFAULT_EXCESS_RATE = 0.005;
 
@@ -128,13 +128,13 @@ function addUplineVolume(
   map.set(memberId, (map.get(memberId) ?? 0) + volume);
 }
 
-function personalCommRate(fa: FaBucket, isHighRate: boolean): number {
+function personalCommRate(fa: FaBucket, isHighRate: boolean, rates: { lowRate: number; highRate: number }): number {
   if (fa.status === "PERMANENT") {
     return isHighRate
       ? Number(fa.position?.salary?.commRateHigh ?? 0.08)
       : Number(fa.position?.salary?.commRateLow ?? 0.05);
   }
-  return isHighRate ? PROBATION_COMM_RATE_HIGH : PROBATION_COMM_RATE_LOW;
+  return isHighRate ? rates.highRate : rates.lowRate;
 }
 
 async function writeCommission(
@@ -168,6 +168,12 @@ export async function runMonthEndCommissions(
   const { monthStart, monthEnd } = monthWindow(year, month);
 
   return prisma.$transaction(async (tx) => {
+    const settings = await tx.commissionSettings.findUnique({ where: { id: 1 } });
+    const rates = {
+      lowRate: Number(settings?.lowRate ?? DEFAULT_COMM_RATE_LOW) / 100,
+      highRate: Number(settings?.highRate ?? DEFAULT_COMM_RATE_HIGH) / 100,
+    };
+    const commissionThreshold = Number(settings?.commissionThreshold ?? DEFAULT_COMM_THRESHOLD);
     // Idempotency: any PERSONAL/EXCESS/UPLINE row for this branch/month means
     // the runner already fired. CHAIRMAN is company-wide and has its own guard.
     const alreadyRun = await tx.commission.findFirst({
@@ -245,9 +251,11 @@ export async function runMonthEndCommissions(
     for (const [, fa] of faMap) {
       if (fa.totalVolume <= 0) continue;
 
-      const commThreshold = Number(fa.position?.salary?.commThreshold ?? DEFAULT_COMM_THRESHOLD);
+      const commThreshold = fa.status === "PERMANENT"
+        ? Number(fa.position?.salary?.commThreshold ?? DEFAULT_COMM_THRESHOLD)
+        : commissionThreshold;
       const isHighRate = fa.totalVolume >= commThreshold;
-      const commRate = personalCommRate(fa, isHighRate);
+      const commRate = personalCommRate(fa, isHighRate, rates);
       const personalAmount = fa.totalVolume * commRate;
 
       if (personalAmount > 0) {

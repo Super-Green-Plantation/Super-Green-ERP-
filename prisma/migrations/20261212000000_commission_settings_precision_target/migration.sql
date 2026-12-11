@@ -1,0 +1,8 @@
+ALTER TABLE "CommissionSettings"
+  ALTER COLUMN "lowRate" TYPE DECIMAL(5,2) USING ("lowRate" * 100)::DECIMAL(5,2),
+  ALTER COLUMN "highRate" TYPE DECIMAL(5,2) USING ("highRate" * 100)::DECIMAL(5,2);
+
+ALTER TABLE "CommissionSettings"
+  ALTER COLUMN "lowRate" SET DEFAULT 7.00,
+  ALTER COLUMN "highRate" SET DEFAULT 10.00,
+  ADD COLUMN "commissionThreshold" DECIMAL(12,2) NOT NULL DEFAULT 500000.00;

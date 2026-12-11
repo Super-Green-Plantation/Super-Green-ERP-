@@ -5,7 +5,7 @@ import {
     BanknoteArrowUp, CalendarClock, Calculator, ChevronLeft, ChevronRight,
 
   CircleUserRound, History, IdCardLanyard, Landmark, LayoutDashboard,
-  LogOut, Menu, Nfc, Package, Percent, ReceiptText, Target, User, Users, Wallet,
+  LogOut, Menu, Nfc, Package, Percent, ReceiptText, Settings, Target, User, Users, Wallet,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -45,13 +45,14 @@ const links: NavItem[] = [
   { name: "Commissions", href: "/features/commissions", icon: Percent, role: ["ADMIN", "HR", "DEV"] },
   { name: "Users", href: "/features/users", icon: User, role: ["ADMIN", "HR", "DEV"] },
   { name: "Activity Log", href: "/features/activity-logs", icon: History, role: ["ADMIN", "HR", "DEV"] },
+  { name: "Settings", href: "/features/settings", icon: Settings, role: ["ADMIN", "HR", "DEV"] },
   { name: "Profile", href: "/features/profile", icon: CircleUserRound, role: ["ADMIN", "EMPLOYEE", "HR", "DEV", "BRANCH_MANAGER", "REGIONAL_MANAGER", "ZONAL_MANAGER", "AGM"] },
 ];
 
 const groups = [
   { label: "Workspace", items: ["Dashboard", "Employee", "Clients", "Investments", "Monthly Proposals", "Financial Plans", "Quotations", "Calculations"] },
   { label: "Operations", items: ["Inventory", "Targets", "Payroll", "Accounts", "Commissions"] },
-  { label: "Administration", items: ["Users", "Activity Log", "Profile"] },
+  { label: "Administration", items: ["Users", "Activity Log", "Settings", "Profile"] },
 ];
 
 const MOBILE_BREAKPOINT = 768;

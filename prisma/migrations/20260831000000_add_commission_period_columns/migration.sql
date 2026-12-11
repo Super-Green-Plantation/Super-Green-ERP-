@@ -1,0 +1,13 @@
+ALTER TABLE "Commission" ADD COLUMN IF NOT EXISTS "year" INTEGER;
+ALTER TABLE "Commission" ADD COLUMN IF NOT EXISTS "month" INTEGER;
+
+UPDATE "Commission"
+SET "year" = EXTRACT(YEAR FROM "createdAt")::INTEGER
+WHERE "year" IS NULL;
+
+UPDATE "Commission"
+SET "month" = EXTRACT(MONTH FROM "createdAt")::INTEGER
+WHERE "month" IS NULL;
+
+ALTER TABLE "Commission" ALTER COLUMN "year" SET NOT NULL;
+ALTER TABLE "Commission" ALTER COLUMN "month" SET NOT NULL;

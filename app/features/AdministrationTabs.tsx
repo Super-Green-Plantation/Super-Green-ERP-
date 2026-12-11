@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Users, History } from "lucide-react";
+import { Users, History, Settings } from "lucide-react";
 
 const tabs = [
   { label: "Users & Access", href: "/features/users", icon: Users },
   { label: "Activity Log", href: "/features/activity-logs", icon: History },
+  { label: "Settings", href: "/features/settings", icon: Settings },
 ];
 
 export default function AdministrationTabs() {

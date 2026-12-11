@@ -28,14 +28,23 @@ const PERM_BM_RANKS = new Set([14, 15, 16, 17, 18, 19, 20]);
 const VEHICLE_UNCONDITIONAL_MIN_RANK = 16;
 const VEHICLE_UNCONDITIONAL_MAX_TENURE = 4;
 
-const MGMT_PERSONAL_INCENTIVE_THRESHOLD = 500_000;
 const MGMT_PERSONAL_INCENTIVE_AMOUNT = 15_000;
-const MGMT_COMM_RATE_HIGH = 0.10;
-const MGMT_COMM_RATE_LOW  = 0.07;
+const DEFAULT_MGMT_COMM_RATE_HIGH = 10;
+const DEFAULT_MGMT_COMM_RATE_LOW  = 7;
+const DEFAULT_COMMISSION_THRESHOLD = 500_000;
 
 // Management staff FA package: 1.5M target, 0.5% excess on surplus above target.
 const MGMT_FA_TARGET = 1_500_000;
 const MGMT_FA_EXCESS_RATE = 0.005;
+
+async function getHoCommissionSettings() {
+  const settings = await prisma.commissionSettings.findUnique({ where: { id: 1 } });
+  return {
+    lowRate: Number(settings?.lowRate ?? DEFAULT_MGMT_COMM_RATE_LOW) / 100,
+    highRate: Number(settings?.highRate ?? DEFAULT_MGMT_COMM_RATE_HIGH) / 100,
+    threshold: Number(settings?.commissionThreshold ?? DEFAULT_COMMISSION_THRESHOLD),
+  };
+}
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -162,9 +171,9 @@ async function getTeamVolumeAchieved(memberId: number, startDate: Date, endDate:
   }, 0);
 }
 
-function calcMgmtPersonalCommission(volume: number): number {
+function calcMgmtPersonalCommission(volume: number, lowRate: number, highRate: number, threshold: number): number {
   if (volume <= 0) return 0;
-  return volume * (volume >= MGMT_PERSONAL_INCENTIVE_THRESHOLD ? MGMT_COMM_RATE_HIGH : MGMT_COMM_RATE_LOW);
+  return volume * (volume >= threshold ? highRate : lowRate);
 }
 
 // ─── Config builders ──────────────────────────────────────────────────────────
@@ -212,7 +221,7 @@ function buildPermBmConfig(
 
 // ─── Shared commission resolver ───────────────────────────────────────────────
 
-async function resolveMemberCommissions(member: any, year: number, month: number, startDate: Date, endDate: Date) {
+async function resolveMemberCommissions(member: any, year: number, month: number, startDate: Date, endDate: Date, commissionSettings: { lowRate: number; highRate: number; threshold: number }) {
   const rank = member.position?.rank ?? 0;
   const isManagementStaff = !!member.position?.isManagement;
   const isPermBmTrack = PERM_BM_RANKS.has(rank);
@@ -229,12 +238,13 @@ async function resolveMemberCommissions(member: any, year: number, month: number
   let personalIncentive = 0;
   let volumeAchieved = 0;
   let mgmtExcessCommission = 0;
+  const { lowRate, highRate, threshold } = commissionSettings;
 
   if (isManagementStaff) {
     // Management staff: volume-based commission (7%/10%) + 15K flat incentive at 500K+
     volumeAchieved = await getVolumeAchieved(member.id, startDate, endDate);
-    personalCommission = calcMgmtPersonalCommission(volumeAchieved);
-    if (volumeAchieved >= MGMT_PERSONAL_INCENTIVE_THRESHOLD) personalIncentive = MGMT_PERSONAL_INCENTIVE_AMOUNT;
+    personalCommission = calcMgmtPersonalCommission(volumeAchieved, lowRate, highRate, threshold);
+    if (volumeAchieved >= threshold) personalIncentive = MGMT_PERSONAL_INCENTIVE_AMOUNT;
     // FA package: 0.5% excess commission on volume above 1.5M target
     const surplus = Math.max(0, volumeAchieved - MGMT_FA_TARGET);
     if (surplus > 0) mgmtExcessCommission = surplus * MGMT_FA_EXCESS_RATE;
@@ -258,6 +268,8 @@ async function resolveMemberCommissions(member: any, year: number, month: number
     personalCommission,
     personalIncentive,
     volumeAchieved,
+    commissionThreshold: threshold,
+    personalCommissionRate: volumeAchieved >= threshold ? highRate : lowRate,
     mgmtExcessCommission,
   };
 }
@@ -333,12 +345,13 @@ async function computeMemberPayroll(
   year: number,
   month: number,
   overrides: HoPayrollOverrides,
+  commissionSettings: { lowRate: number; highRate: number; threshold: number },
 ) {
   const startDate = new Date(Date.UTC(year, month - 1, 1));
   const endDate   = new Date(Date.UTC(year, month, 1));
 
-  const { isManagementStaff, isPermBmTrack: _isPermBmTrack, orcEarned, personalCommission, personalIncentive, volumeAchieved, mgmtExcessCommission } =
-    await resolveMemberCommissions(member, year, month, startDate, endDate);
+  const { isManagementStaff, isPermBmTrack: _isPermBmTrack, orcEarned, personalCommission, personalIncentive, volumeAchieved, commissionThreshold, mgmtExcessCommission, personalCommissionRate } =
+    await resolveMemberCommissions(member, year, month, startDate, endDate, commissionSettings);
 
   const rank         = member.position?.rank ?? 0;
   const tenureMonth  = computeTenureMonths(member.dateOfJoin, year, month);
@@ -422,7 +435,7 @@ async function computeMemberPayroll(
 
   return {
     isManagementStaff, isPermBmTrack, isProbationHoMember, rank, tenureMonth,
-    orcEarned, personalCommission, personalIncentive, volumeAchieved, mgmtExcessCommission,
+    orcEarned, personalCommission, personalIncentive, volumeAchieved, commissionThreshold, mgmtExcessCommission, personalCommissionRate,
     hoBreakdown, permBmBreakdown,
     totalGross, epfEmployee, epfEmployer, etfEmployer,
     baseNetPay, leavesTaken,
@@ -496,6 +509,7 @@ export async function getHoPayrollPreview(
   month: number,
   overridesMap: Record<number, HoPayrollOverrides> = {},
 ) {
+  const commissionSettings = await getHoCommissionSettings();
   const monthDate = new Date(Date.UTC(year, month - 1, 1));
   const members = await getHoMembers();
   const existingSalaries = await prisma.managementSalary.findMany({
@@ -539,7 +553,7 @@ export async function getHoPayrollPreview(
             ...memberOv, // client-side changes still take priority
           };
 
-      const computed = await computeMemberPayroll(member, year, month, effectiveOverrides);
+      const computed = await computeMemberPayroll(member, year, month, effectiveOverrides, commissionSettings);
       const { totalDeducted: advanceDeducted, deductionDetails, outstandingRemaining, outstandingTypes } =
         await previewAdvanceDeductions(member.id, year, month, computed.baseNetPay);
       const netPay = computed.baseNetPay - advanceDeducted;
@@ -595,6 +609,8 @@ export async function getHoPayrollPreview(
 
         orcEarned:              computed.orcEarned,
         personalCommission:     computed.personalCommission,
+        personalCommissionRate: computed.personalCommissionRate,
+        commissionThreshold:    computed.commissionThreshold,
         personalIncentive:      computed.personalIncentive,
         mgmtExcessCommission:   computed.mgmtExcessCommission,
         // Management FA package display fields
@@ -635,6 +651,7 @@ export async function runHoPayroll(
   overridesMap: Record<number, HoPayrollOverrides> = {},
   force = false,
 ) {
+  const commissionSettings = await getHoCommissionSettings();
   const monthDate = new Date(Date.UTC(year, month - 1, 1));
   const members = await getHoMembers();
   const existingSalaries = await prisma.managementSalary.findMany({
@@ -652,7 +669,7 @@ export async function runHoPayroll(
 
     try {
       const memberOv = overridesMap[member.id] ?? {};
-      const computed = await computeMemberPayroll(member, year, month, memberOv);
+      const computed = await computeMemberPayroll(member, year, month, memberOv, commissionSettings);
 
       await prisma.$transaction(async (tx) => {
         const { totalDeducted } = await applyAdvanceDeductions(tx, member.id, year, month, computed.baseNetPay);
@@ -699,6 +716,7 @@ export async function rerunSingleMember(
   month: number,
   overrides: HoPayrollOverrides = {},
 ) {
+  const commissionSettings = await getHoCommissionSettings();
   const monthDate = new Date(Date.UTC(year, month - 1, 1));
   const members = await getHoMembers();
   const member = members.find((m) => m.id === memberId);
@@ -710,7 +728,7 @@ export async function rerunSingleMember(
   if ((existing as any)?.status === "PAID") return { success: false, error: "Cannot re-run a PAID payroll record" };
 
   try {
-    const computed = await computeMemberPayroll(member, year, month, overrides);
+    const computed = await computeMemberPayroll(member, year, month, overrides, commissionSettings);
 
     await prisma.$transaction(async (tx) => {
       const { totalDeducted } = await applyAdvanceDeductions(tx, member.id, year, month, computed.baseNetPay);
